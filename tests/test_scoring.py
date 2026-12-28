@@ -1,5 +1,3 @@
-"""Check scoring policy and closed-run integrity without a model or benchmark."""
-
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,7 +31,7 @@ class Scoring(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Incomplete"):
             evaluate([row], [answer], [gold])
 
-    def test_uniform_completion_only_for_explicit_failure_in_id_order(self):
+    def test_random_completion_in_id_order(self):
         row, gold, _ = sample("VisualPuzzles")
         # Random(0) draws D, D, A for four-way choices in sorted ID order.
         ids = ["d", "c", "b", "a"]

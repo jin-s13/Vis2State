@@ -1,4 +1,4 @@
-"""Create tiny inputs in memory. No test reads benchmark records."""
+"""Build a synthetic multiple-choice question and a 2x2 PNG."""
 
 from io import BytesIO
 

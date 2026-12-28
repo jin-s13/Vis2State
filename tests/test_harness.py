@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from support import sample
 
@@ -36,20 +36,16 @@ def cli(*args):
 
 
 class Interface(unittest.TestCase):
-    def test_equivalent_first_packets(self):
+    def test_first_requests_match_paper(self):
         packets = {}
         for dataset in DATASETS:
             row, _, blob = sample(dataset)
-            p = first_packet(row, blob)
-            for item in p["input_items"]:
-                if item["role"] == "user":
-                    for part in item["content"]:
-                        if part["type"] == "input_image":
-                            self.assertEqual(part, image_input(blob))
-                            # PNG compression varies by Pillow build. Compare the entire
-                            # remaining packet with the frozen synthetic reference.
-                            part["image_url"] = "synthetic"
-            packets["Vis2State_" + dataset] = p
+            packet = first_packet(row, blob)
+            image = packet["input_items"][1]["content"][1]
+            self.assertEqual(image, image_input(blob))
+            # PNG compression varies across Pillow builds.
+            image["image_url"] = "synthetic"
+            packets["Vis2State_" + dataset] = packet
         self.assertEqual(len(packets), 4)
         self.assertEqual(
             hashlib.sha256(canonical_bytes(packets)).hexdigest(),
@@ -61,9 +57,31 @@ class Interface(unittest.TestCase):
             with self.subTest(dataset=dataset):
                 row, gold, blob = sample(dataset)
                 reply = action("final", "test", answer_json='"A"')
-                answer = solve(row, blob, lambda packet: reply)
+                model = Mock(return_value=reply)
+                answer = solve(row, blob, model)
+                model.assert_called_once_with(first_packet(row, blob))
                 result = evaluate([row], [answer], [gold], test_cohort=True)
                 self.assertEqual((result["correct"], result["randomized_count"]), (1, 0))
+
+    def test_failed_measurement_clears_previous_overlay(self):
+        row, _, image = sample("VisualPuzzles")
+
+        def crop(size):
+            params = json.dumps({"bbox": "image", "max_edge": size})
+            request = dict(id="crop", operation="crop_region", parameters_json=params)
+            return action("measure", "inspect", requests=[request])
+
+        model = Mock(side_effect=[crop(128), crop(0), action("unsupported", "stop")])
+        solve(row, image, model)
+        _, second, third = model.call_args_list
+        before = second.args[0]["input_items"][1]["content"]
+        after = third.args[0]["input_items"][1]["content"]
+        self.assertEqual(len(before), 3)
+        self.assertEqual(len(after), 2)
+        payload = json.loads(after[0]["text"])
+        self.assertEqual(payload["measurement_image_order"], [])
+        self.assertEqual(payload["measurements"]["crop"]["status"], "failed")
+        self.assertEqual(payload["history"][0]["results"][0]["result"]["status"], "ok")
 
     def test_tools_and_bounds(self):
         _, _, blob = sample("VisualPuzzles")
@@ -158,7 +176,7 @@ class Response(BytesIO):
 
 
 class Transport(unittest.TestCase):
-    def test_length_is_a_failed_step_even_when_partial_code_parses(self):
+    def test_truncated_code_never_runs(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             row, _, _ = sample("VisualPuzzles", root)
@@ -227,7 +245,7 @@ class Transport(unittest.TestCase):
             for path in root.glob("*.json"):
                 self.assertNotIn(credential, path.read_text())
 
-    def test_transport_error_does_not_authorize_length_recovery(self):
+    def test_short_http_body_stops_inference(self):
         row, _, image = sample("VisualPuzzles")
 
         response = Response(b"{}")
@@ -299,7 +317,7 @@ class Transport(unittest.TestCase):
         with self.assertRaises(providers.MissingAnswer):
             providers.parse_response(reply, request)
 
-    def test_score_bound_to_a_completed_run_and_its_inputs(self):
+    def test_score_detects_modified_submissions(self):
         from types import SimpleNamespace
 
         from vis2state.harness.runner import launch

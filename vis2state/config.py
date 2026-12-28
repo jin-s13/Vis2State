@@ -1,4 +1,4 @@
-"""Paper settings. Credentials are resolved only on the explicitly enabled live path."""
+"""Model settings and benchmark categories used in the paper."""
 
 ENDPOINT = "https://ark.cn-beijing.volces.com/api/v3/responses"
 MODEL = "deepseek-v4-1-flash-260910"

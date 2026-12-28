@@ -10,7 +10,7 @@ from vis2state.executor import ExecutionError, SolverAuditError, audit_solver_so
 
 
 class ExecutorTests(unittest.TestCase):
-    def test_set_order_is_stable_and_parent_python_environment_is_excluded(self):
+    def test_solver_environment_and_hash_seed(self):
         source = 'def solve(state):\n    return list(set(state["tiles"]))\n'
         state = {"tiles": ["lpu1", "p1", "mpu", "h1", "yy", "lav"]}
         with (
@@ -23,10 +23,10 @@ class ExecutorTests(unittest.TestCase):
             self.assertEqual(call.kwargs["env"], {"PATH": os.defpath, "PYTHONHASHSEED": "0"})
             self.assertEqual(call.args[0][1:4], ["-s", "-P", "-B"])
 
-    def test_executes_deterministic_solver_and_records_seals(self):
+    def test_result_and_execution_metadata(self):
         source = """\
 def solve(state):
-    return sum(1 for row in state[\"grid\"] for cell in row if cell == state[\"count_rule\"])
+    return sum(1 for row in state["grid"] for cell in row if cell == state["count_rule"])
 """
         result = execute_solver(
             source,
@@ -44,7 +44,7 @@ def solve(state):
     def test_rejects_file_access(self):
         source = """\
 def solve(state):
-    return open(\"secret.txt\").read()
+    return open("secret.txt").read()
 """
         with self.assertRaisesRegex(SolverAuditError, "open|read"):
             audit_solver_source(source)
@@ -52,7 +52,7 @@ def solve(state):
     def test_rejects_banned_callable_passed_as_value(self):
         source = """\
 def solve(state):
-    return [list(handle)[:1] for handle in map(open, [\"/etc/hosts\"])]
+    return [list(handle)[:1] for handle in map(open, ["/etc/hosts"])]
 """
         with self.assertRaisesRegex(SolverAuditError, "reference to 'open'"):
             audit_solver_source(source)
@@ -60,7 +60,7 @@ def solve(state):
     def test_rejects_dynamic_evaluation_passed_as_value(self):
         source = """\
 def solve(state):
-    return list(map(eval, [\"40 + 2\"]))
+    return list(map(eval, ["40 + 2"]))
 """
         with self.assertRaisesRegex(SolverAuditError, "reference to 'eval'"):
             audit_solver_source(source)
@@ -79,17 +79,25 @@ def solve(state):
 import statistics
 
 def solve(state):
-    return statistics.mean(state[\"values\"])
+    return statistics.mean(state["values"])
 """
         with self.assertRaisesRegex(SolverAuditError, "module imports are forbidden"):
             audit_solver_source(source)
+
+    def test_disallowed_symbol_in_approved_module(self):
+        for code in (
+            "from collections import defaultdict, UserDict\ndef solve(state): return len(state)",
+            "def solve(state):\n    from collections import UserDict\n    return len(state)",
+        ):
+            with self.subTest(code=code), self.assertRaisesRegex(SolverAuditError, "UserDict"):
+                audit_solver_source(code)
 
     def test_allows_approved_from_import(self):
         source = """\
 from collections import deque
 
 def solve(state):
-    queue = deque(state[\"values\"])
+    queue = deque(state["values"])
     return queue.popleft()
 """
         result = execute_solver(source, {"values": [3, 4]})
@@ -111,12 +119,12 @@ def solve(state):
         with self.assertRaisesRegex(SolverAuditError, "(?:call|reference) to 'id'"):
             audit_solver_source(source)
 
-    def test_rejects_instance_independent_constant_solver(self):
+    def test_solver_must_read_state(self):
         source = "def solve(state):\n    return 1\n"
         with self.assertRaisesRegex(SolverAuditError, "must read state"):
             audit_solver_source(source)
 
-    def test_non_json_result_fails_explicitly(self):
+    def test_rejects_non_json_result(self):
         source = """\
 def solve(state):
     return {len(state), 2, 3}
@@ -127,7 +135,7 @@ def solve(state):
     def test_result_output_limit_is_enforced(self):
         source = """\
 def solve(state):
-    return \"x\" * (2000000 + len(state))
+    return "x" * (2000000 + len(state))
 """
         with self.assertRaisesRegex(ExecutionError, "solver process failed|output limit"):
             execute_solver(source, {})
@@ -135,7 +143,7 @@ def solve(state):
     def test_stderr_is_bounded_by_regular_file_limit(self):
         source = """\
 def solve(state):
-    raise ValueError(\"x\" * (2000000 + len(state)))
+    raise ValueError("x" * (2000000 + len(state)))
 """
         with self.assertRaisesRegex(ExecutionError, "solver process failed"):
             execute_solver(source, {})

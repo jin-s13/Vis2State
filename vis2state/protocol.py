@@ -1,4 +1,4 @@
-"""Canonical bytes and strict JSON decoding for actions, inputs and recorded results."""
+"""JSON serialization for model requests and benchmark files."""
 
 import hashlib
 import json
@@ -6,8 +6,6 @@ from typing import Any
 
 
 def canonical_bytes(value: Any) -> bytes:
-    """Return strict, stable JSON bytes or fail explicitly."""
-
     try:
         return json.dumps(
             value,
@@ -25,7 +23,7 @@ def sha256_bytes(payload: bytes) -> str:
 
 
 def strict_json_document(text: str) -> Any:
-    """Strict JSON syntax for stored artifacts, which can contain many responses."""
+    """Reject duplicate keys, non-finite values and unpaired surrogates."""
 
     def constant(value):
         raise ValueError(f"non-finite JSON constant: {value}")
@@ -46,7 +44,7 @@ def strict_json_document(text: str) -> Any:
 
 
 def strict_loads(text: str) -> Any:
-    """Bound each model response without imposing that bound on aggregate logs."""
+    """Limit individual actions and tool arguments to 2 MiB."""
     if not isinstance(text, str) or len(text.encode("utf-8")) > 2 * 1024 * 1024:
         raise ValueError("model JSON must be text of at most 2 MiB")
     return strict_json_document(text)

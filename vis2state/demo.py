@@ -1,4 +1,4 @@
-"""Offline exercise of the pixel, state, execution and submission interfaces."""
+"""Offline example of a model callback for run_agent."""
 
 import json
 from io import BytesIO
@@ -7,21 +7,26 @@ from PIL import Image
 
 from .agent import run_agent
 from .data import require, verify_assets
+from .mcq import CHOICES
+
+SOLVER = """\
+def solve(state):
+    rgb = state["rgb"]
+    return state["channels"][rgb.index(max(rgb))]
+"""
 
 
 def action(kind, reason, **fields):
     return json.dumps(
-        dict(
-            {
-                "action": kind,
-                "reason": reason,
-                "state_json": "",
-                "source": "",
-                "requests": [],
-                "answer_json": "",
-            },
+        {
+            "action": kind,
+            "reason": reason,
+            "state_json": "",
+            "source": "",
+            "requests": [],
+            "answer_json": "",
             **fields,
-        )
+        }
     )
 
 
@@ -50,22 +55,22 @@ def demo():
             require(observation["status"] == "ok", f"Probe failed: {observation}")
             rgb = observation["samples"][0]["rgb"]
             state = {"rgb": rgb, "channels": ["red", "green", "blue"]}
-            print("Observed state", json.dumps(state))
+            print("State:", json.dumps(state))
             return action(
                 "code",
                 "Find the strongest channel in this solid-color swatch.",
                 state_json=json.dumps(state),
-                source='def solve(state):\n    rgb = state["rgb"]\n    return state["channels"][rgb.index(max(rgb))]',
+                source=SOLVER,
             )
         require(packet["attempt"] == 3, "Unexpected extra demo call")
         execution = payload["history"][-1]["result"]
         require(execution["status"] == "executed", f"Solver failed: {execution}")
         color = execution["value"]
-        print("solve(state) returned", color)
+        print("solve(state):", color)
         return action(
             "final",
             "Map the channel to the displayed option.",
-            answer_json=json.dumps("ABCD"[options.index(color)]),
+            answer_json=json.dumps(CHOICES[options.index(color)]),
         )
 
     result = run_agent(
@@ -81,4 +86,4 @@ def demo():
         and result["measurement_requests"] == result["code_executions"] == 1,
         f"Demo failed: {result['diagnostic']}",
     )
-    print("Submitted", result["answer"], "· scripted actions · 0 API calls")
+    print("Answer:", result["answer"])

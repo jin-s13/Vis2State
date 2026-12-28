@@ -1,15 +1,11 @@
-"""Audit and execute generated solvers against a sealed JSON state.
+"""Check and run solve(state) in a resource-limited Python subprocess.
 
-This is an experiment isolation layer, not a security boundary. Static AST checks,
-an isolated interpreter, a minimal environment, timeouts, and OS resource limits
-make accidental image/file/network access explicit. Untrusted adversarial code still
-belongs in a container or microVM with filesystem and network isolation.
+Use a container or VM with filesystem and network isolation for untrusted code.
 """
 
 from __future__ import annotations
 
 import ast
-import hashlib
 import json
 import math
 import os
@@ -19,6 +15,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from .protocol import canonical_bytes, sha256_bytes
 
 _ALLOWED_FROM_IMPORTS = {
     "bisect": {"bisect", "bisect_left", "bisect_right", "insort", "insort_left", "insort_right"},
@@ -186,7 +184,7 @@ class SolverAuditError(ValueError):
 
 
 class ExecutionError(RuntimeError):
-    """Raised when an audited solver cannot produce a trustworthy result."""
+    """The solver failed or returned an invalid result."""
 
 
 @dataclass(frozen=True)
@@ -203,6 +201,20 @@ class ExecutionResult:
     policy_version: str
     policy_sha256: str
     execution_role: str
+
+
+def _audit_import(node: ast.Import | ast.ImportFrom) -> None:
+    if isinstance(node, ast.Import):
+        raise SolverAuditError("module imports are forbidden; use approved from-import symbols")
+    if node.level != 0 or node.module not in _ALLOWED_FROM_IMPORTS:
+        raise SolverAuditError(f"import from {node.module!r} is not allowed")
+    if any(alias.name == "*" for alias in node.names):
+        raise SolverAuditError("wildcard imports are forbidden")
+    disallowed = sorted(
+        alias.name for alias in node.names if alias.name not in _ALLOWED_FROM_IMPORTS[node.module]
+    )
+    if disallowed:
+        raise SolverAuditError(f"symbols not allowed from {node.module!r}: {disallowed}")
 
 
 def _audit_function_definition(node: ast.FunctionDef) -> None:
@@ -234,20 +246,8 @@ def audit_solver_source(source: str) -> ast.Module:
 
     solve_definitions: list[ast.FunctionDef] = []
     for node in tree.body:
-        if isinstance(node, ast.Import):
-            raise SolverAuditError("module imports are forbidden; use approved from-import symbols")
-        elif isinstance(node, ast.ImportFrom):
-            if node.level != 0 or node.module not in _ALLOWED_FROM_IMPORTS:
-                raise SolverAuditError(f"import from {node.module!r} is not allowed")
-            if any(alias.name == "*" for alias in node.names):
-                raise SolverAuditError("wildcard imports are forbidden")
-            disallowed = sorted(
-                alias.name
-                for alias in node.names
-                if alias.name not in _ALLOWED_FROM_IMPORTS[node.module]
-            )
-            if disallowed:
-                raise SolverAuditError(f"symbols not allowed from {node.module!r}: {disallowed}")
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            _audit_import(node)
         elif isinstance(node, ast.FunctionDef):
             _audit_function_definition(node)
             if node.name == "solve":
@@ -282,23 +282,14 @@ def audit_solver_source(source: str) -> ast.Module:
     solve = solve_definitions[0]
     if len(solve.args.args) != 1 or solve.args.args[0].arg != "state":
         raise SolverAuditError("solve must have the exact signature solve(state)")
+    # The module pass has handled top-level imports and function signatures.
+    top_level = set(tree.body)
     for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef):
-            _audit_function_definition(node)
-        if isinstance(node, ast.Import):
-            raise SolverAuditError("module imports are forbidden; use approved from-import symbols")
-        if isinstance(node, ast.ImportFrom):
-            if node.level != 0 or node.module not in _ALLOWED_FROM_IMPORTS:
-                raise SolverAuditError(f"import from {node.module!r} is not allowed")
-            if any(alias.name == "*" for alias in node.names):
-                raise SolverAuditError("wildcard imports are forbidden")
-            disallowed = sorted(
-                alias.name
-                for alias in node.names
-                if alias.name not in _ALLOWED_FROM_IMPORTS[node.module]
-            )
-            if disallowed:
-                raise SolverAuditError(f"symbols not allowed from {node.module!r}: {disallowed}")
+        if node not in top_level:
+            if isinstance(node, ast.FunctionDef):
+                _audit_function_definition(node)
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                _audit_import(node)
         if isinstance(
             node,
             (
@@ -376,12 +367,7 @@ _POLICY_PAYLOAD = {
     "state_limit_bytes": _STATE_LIMIT_BYTES,
     "source_limit_bytes": _SOURCE_LIMIT_BYTES,
 }
-_POLICY_SHA256 = (
-    "sha256:"
-    + hashlib.sha256(
-        json.dumps(_POLICY_PAYLOAD, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
-)
+_POLICY_SHA256 = sha256_bytes(canonical_bytes(_POLICY_PAYLOAD))
 
 
 _RUNNER_SOURCE = r"""import importlib.util
@@ -432,19 +418,6 @@ _RUNNER_SOURCE = (
 )
 
 
-def _stable_json_bytes(value: Any) -> bytes:
-    try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        ).encode("utf-8")
-    except (TypeError, ValueError) as error:
-        raise ExecutionError(f"state is not strict JSON: {error}") from error
-
-
 def execute_solver(
     source: str,
     state: Any,
@@ -470,14 +443,15 @@ def execute_solver(
     audit_solver_source(source)
     if not isinstance(state, dict):
         raise ValueError("solve(state) requires a JSON object")
-    state_bytes = _stable_json_bytes(state)
+    try:
+        state_bytes = canonical_bytes(state)
+    except ValueError as error:
+        raise ExecutionError(f"Invalid solver state: {error}") from error
     if len(state_bytes) > _STATE_LIMIT_BYTES:
         raise ExecutionError(f"state exceeds {_STATE_LIMIT_BYTES} byte input limit")
     source_bytes = source.encode("utf-8")
     if len(source_bytes) > _SOURCE_LIMIT_BYTES:
         raise SolverAuditError(f"solver source exceeds {_SOURCE_LIMIT_BYTES} UTF-8 bytes")
-    solver_hash = hashlib.sha256(source_bytes).hexdigest()
-    state_hash = hashlib.sha256(state_bytes).hexdigest()
 
     with tempfile.TemporaryDirectory(prefix="vis2state-") as temporary_directory:
         directory = Path(temporary_directory)
@@ -549,8 +523,8 @@ def execute_solver(
         raise ExecutionError("solver runner returned an invalid envelope")
     return ExecutionResult(
         value=payload["value"],
-        solver_sha256="sha256:" + solver_hash,
-        state_sha256="sha256:" + state_hash,
+        solver_sha256=sha256_bytes(source_bytes),
+        state_sha256=sha256_bytes(state_bytes),
         elapsed_ms=payload["elapsed_ms"],
         memory_limit_enforced=payload["memory_limit_enforced"],
         isolation_note=payload["isolation_note"],

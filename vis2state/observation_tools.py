@@ -1,4 +1,4 @@
-"""Generic original-pixel observations; no puzzle labels or semantic certification.
+"""Pixel samples, region statistics and edge views.
 
 Inspired by vision-claw visual_reasoning probe/transform capabilities.
 """
@@ -60,7 +60,7 @@ def observe(pixels, name, operation, params):
         raise MeasurementFailure("Unsupported observation operation: " + str(operation))
     if crop.width < 2 or crop.height < 2:
         raise MeasurementFailure("edge_view requires a crop at least two pixels wide and high")
-    # Forward differences have an explicit unmeasured last row/column, not artificial borders.
+    # Leave right and bottom differences at zero where the neighbor is missing.
     horizontal = Image.new("RGB", crop.size)
     vertical = Image.new("RGB", crop.size)
     horizontal.paste(

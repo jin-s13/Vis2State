@@ -1,4 +1,4 @@
-"""Vis2State action schema and strict host-side validation."""
+"""Structured output schema and action validation."""
 
 import json
 
@@ -54,11 +54,7 @@ def response_schema():
 
 
 def parse_action_json_field(action, field):
-    """Retain strict parsing but identify the nested field and its wire contract.
-
-    The example is encoding guidance, never a substitute for the model's value.
-    Do not recover bare strings, partial JSON or duplicate keys here.
-    """
+    """Decode a JSON string nested inside the action object."""
     try:
         return strict_json_document(action[field])
     except ValueError as error:
@@ -107,11 +103,10 @@ def validate_action(raw, schema):
     if kind != "code" and action["source"] != "":
         raise ValueError("Only code may contain source")
     if kind != "code" and action["state_json"] != "":
-        state_rule = "Only enabled actions code may carry an input state. "
         raise ValueError(
             f'state_json: action={kind} requires "" (the empty string), not a JSON-encoded object or null. '
-            + state_rule
-            + 'No tool was executed. Submit a new complete action with state_json=""; this response was rejected.'
+            "Only enabled actions code may carry an input state. "
+            'No tool was executed. Submit a new complete action with state_json=""; this response was rejected.'
         )
     parsed = None
     if kind == "final":
@@ -134,11 +129,10 @@ def validate_action(raw, schema):
         if not requests:
             raise ValueError("Measure needs at least one request")
         ids = set()
+        fields = schema["properties"]["requests"]["items"]["properties"]
+        enabled_operations = fields["operation"]["enum"]
         for operation in requests:
-            exact(operation, {"id", "operation", "parameters_json"}, "measurement request")
-            enabled_operations = schema["properties"]["requests"]["items"]["properties"][
-                "operation"
-            ]["enum"]
+            exact(operation, fields, "measurement request")
             if operation["operation"] not in enabled_operations:
                 raise ValueError(
                     f"Measurement operation {operation['operation']!r} is disabled for source-grounded; enabled operations: {enabled_operations}"

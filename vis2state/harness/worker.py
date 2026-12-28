@@ -1,4 +1,4 @@
-"""Internal live worker. Read one validated public row from the parent process."""
+"""Read one question from stdin and write its submission."""
 
 import argparse
 import sys

@@ -1,4 +1,4 @@
-"""Model-selected pixel measurements, with no puzzle solver or answer access."""
+"""Measurements in the coordinate system of the original image."""
 
 from __future__ import annotations
 
@@ -22,7 +22,6 @@ class MeasurementFailure(ValueError):
 
 
 def validate_measurement_id(name):
-    # The model-facing description guides generation; the host enforces the contract.
     if not isinstance(name, str) or re.fullmatch(MEASUREMENT_ID_PATTERN, name) is None:
         raise MeasurementFailure(
             f"measurement id {name!r} is invalid. {MEASUREMENT_ID_DESCRIPTION}"
@@ -66,8 +65,7 @@ def rectangle(value, size, measurements):
                 raise MeasurementFailure(
                     "normalized bbox must satisfy 0 <= left < right <= 1 and 0 <= top < bottom <= 1; coordinates are not clipped or swapped"
                 )
-            # Outward pixel-edge rounding preserves the selected fractional window.
-            # Decimal text avoids a binary-product error adding/removing a boundary pixel.
+            # Binary rounding can move an exact pixel boundary outward by one pixel.
             return tuple(
                 int((Decimal(str(v)) * dimension).to_integral_value(rounding=rounding))
                 for v, dimension, rounding in zip(
@@ -127,7 +125,7 @@ def color_mask(image, lower, upper):
 
 
 def component_extents(mask, origin):
-    """Eight-connected components by row runs; bounded to avoid fragmented-mask blowup."""
+    """Find eight-connected components by merging overlapping runs on adjacent rows."""
     data = mask.tobytes()
     width, height = mask.size
     parents = []
@@ -212,7 +210,6 @@ class PixelMeasurements:
 
     @property
     def image_size_pixels(self):
-        """Named dimensions for model-facing packets; no implicit tuple ordering."""
         return {"width": self.image.width, "height": self.image.height}
 
     def run(self, request):
@@ -270,12 +267,11 @@ class PixelMeasurements:
         return result
 
     def color_geometry_view(self, name, search_bounds, result):
-        """Show measured extents, without converting pixel components to object roles."""
+        """Overlay the search box and matching regions on the original image."""
         from PIL import ImageDraw
 
         view = self.image.copy()
         draw = ImageDraw.Draw(view)
-        # Display colors and line widths are annotation conventions, not segmentation parameters.
         draw.rectangle(
             (search_bounds[0], search_bounds[1], search_bounds[2] - 1, search_bounds[3] - 1),
             outline="#00aaaa",

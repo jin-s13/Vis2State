@@ -1,4 +1,4 @@
-"""Convert locally acquired releases to model inputs and separate evaluation labels."""
+"""Convert benchmark files into images, questions and labels."""
 
 import hashlib
 import io
@@ -12,7 +12,6 @@ from ..data import DATASETS, require, save, sha
 from ..mcq import validate_options
 from ..protocol import canonical_bytes, sha256_bytes, strict_json_document
 
-# Whole-file and aggregate checks only. No benchmark records belong in the package.
 RAW_SHA256 = {
     "data/train-00000-of-00001.parquet": "54ff7f7e2aa2a133f5d4a1dd2b04d4d90687ffcaa862ceff71aa30af3c0856ae",
     "data.jsonl": "969ff4407a433f7282d52635dc4f30bdeacd6ac0e4ea31cf604b85313c8562c0",
@@ -92,7 +91,7 @@ ALGO_SEED = 2026082802
 
 
 def puzzle_order(dataset, files):
-    """Regenerate the full AlgoPuzzleVQA permutation and its original opaque IDs."""
+    """Preserve PuzzleVQA order and reproduce both shuffles for AlgoPuzzleVQA."""
     if dataset == "PuzzleVQA":
         for file in files:
             for index in range(100):
@@ -282,4 +281,4 @@ def prepare(args):
     verify_cohort(dataset, public, gold)
     save(out / "gold.json", gold)
     save(out / "public.json", public)
-    print(f"{dataset}  {len(public)} validated inputs, separate gold, no model calls")
+    print(f"Prepared {len(public)} {dataset} questions in {out}")

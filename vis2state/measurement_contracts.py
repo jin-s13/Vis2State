@@ -1,7 +1,4 @@
-"""Runtime argument contracts shared by measurement callers and validation.
-
-These define wire types, never visual parameters or puzzle-dependent defaults.
-"""
+"""Tool schemas shared by the prompt and argument validator."""
 
 from __future__ import annotations
 
@@ -36,8 +33,6 @@ _OPERATIONS = {
     "crop_region": {"bbox": "bbox", "max_edge": "max_edge"},
 }
 
-# Purpose and returned evidence belong beside the callable parameter schema.
-# Keeping these here prevents a separately maintained prompt from hiding a new capability.
 _OBSERVATION_DESCRIPTIONS = {
     "pixel_probe": (
         "Use to read original-pixel colors. Returns samples[{point_pixels,rgb}], region_rgb "

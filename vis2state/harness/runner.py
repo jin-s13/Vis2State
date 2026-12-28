@@ -1,4 +1,4 @@
-"""Serial benchmark runner. Only the public question enters each worker."""
+"""Run one benchmark serially, with a separate worker per question."""
 
 import fcntl
 import os
@@ -8,16 +8,20 @@ import sys
 from pathlib import Path
 
 from .. import providers
-from ..agent import run_agent
+from ..agent import Session, run_agent
 from ..config import QUESTION_TIMEOUT
 from ..data import read, require, rows, save, sha, source_digest, verify_assets
 from ..protocol import canonical_bytes, sha256_bytes
 
 
-def solve(row, image, generate):
+def check_image(row, image):
     require(
         sha256_bytes(image) == row["image_sha256"], "Image changed after validation: " + row["id"]
     )
+
+
+def solve(row, image, generate):
+    check_image(row, image)
     result = run_agent(
         question=row["question"], options=row["options"], image=image, model=generate
     )
@@ -31,20 +35,10 @@ def solve(row, image, generate):
 
 
 def first_packet(row, image):
-    """Validate the same initial request used during inference, without contacting the API."""
-
-    class Captured(Exception):
-        pass
-
-    def capture(packet):
-        providers.build_body(packet)
-        raise Captured(packet)
-
-    try:
-        solve(row, image, capture)
-    except Captured as done:
-        return done.args[0]
-    raise RuntimeError("Model request was never constructed")
+    check_image(row, image)
+    packet = Session(row["question"], row["options"], image).next_packet()
+    providers.build_body(packet)
+    return packet
 
 
 def preflight():
@@ -72,8 +66,7 @@ def run_one(row, folder, registration):
         except subprocess.TimeoutExpired:
             os.killpg(child.pid, signal.SIGKILL)
             child.wait()
-            # The paper counts a question that exhausted its wall time without a final answer.
-            # A concurrent submission is ambiguous and requires inspection.
+            # A deadline counts as unanswered unless the worker also wrote a submission.
             require(
                 not (folder / "submission.json").exists(),
                 "Submission raced the question deadline. Inspect before resuming.",
@@ -112,11 +105,11 @@ def launch(args):
     if args.dry_run:
         require(
             args.output is None and not args.resume,
-            "Dry run does not write outputs. Remove --output.",
+            "Use --output and --resume only with --live.",
         )
         for row in records:
             first_packet(row, Path(row["image"]).read_bytes())
-        print(f"Validated {len(records)} first requests for Vis2State. No API or tool calls.")
+        print(f"Validated {len(records)} initial requests. No API calls.")
         return
     require(
         args.live and args.output is not None,
@@ -143,7 +136,7 @@ def launch(args):
         if args.resume:
             require(
                 read(out / "registration.json") == registration,
-                "Cannot resume after a change to the code, inputs, selection or workflow",
+                "Cannot resume. The code, inputs, settings or selected questions have changed.",
             )
             require(
                 not (out / "complete.json").exists() and not (out / "submissions.json").exists(),
@@ -169,7 +162,7 @@ def launch(args):
 
 
 def run_batch(out, records, registration):
-    """Only a verified contiguous prefix can be reused. In-flight attempts stay unresolved."""
+    """Resume at the first unfinished question after verifying earlier submissions."""
     answers = []
     dirs = {p.name for p in out.iterdir() if p.is_dir()}
     require(

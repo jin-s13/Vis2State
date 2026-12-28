@@ -1,4 +1,4 @@
-"""One structured Responses call. Credentials and response bodies stay in memory."""
+"""Volcengine Ark Responses client."""
 
 import base64
 import http.client
@@ -16,11 +16,11 @@ MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 
 
 class OutputLength(Exception):
-    """A verified output limit consumed this step. Discard any partial action."""
+    """The provider truncated the current action."""
 
 
 class MissingAnswer(Exception):
-    """A completed reasoning-only response terminates the question."""
+    """The response contained reasoning but no answer."""
 
 
 def require_api_key():

@@ -1,4 +1,4 @@
-"""Render a multiple choice question in the original option order."""
+CHOICES = "ABCD"
 
 
 def validate_options(options):
@@ -11,7 +11,7 @@ def validate_options(options):
         raise ValueError(
             "Official MCQ options must be two, three or four unique nonempty trimmed strings"
         )
-    return "ABCD"[: len(options)]
+    return CHOICES[: len(options)]
 
 
 def render_question(question, options):

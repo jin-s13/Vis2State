@@ -1,9 +1,8 @@
-"""Score committed Vis2State letters against separate, ordered labels."""
+"""Score option letters against the ordered gold labels."""
 
 import json
 import random
 from collections import defaultdict
-from pathlib import Path
 
 from ..config import PUZZLE_CATEGORIES
 from ..data import DATASETS, read, require, rows, save, sha, source_digest, verify_assets
@@ -12,9 +11,8 @@ from .prepare import verify_cohort
 
 
 def metrics(values):
-    return dict(
-        count=len(values), correct=sum(values), accuracy_percent=100 * sum(values) / len(values)
-    )
+    correct = sum(values)
+    return dict(count=len(values), correct=correct, accuracy_percent=100 * correct / len(values))
 
 
 def evaluate(public, submissions, gold, *, test_cohort=False):
@@ -42,7 +40,7 @@ def evaluate(public, submissions, gold, *, test_cohort=False):
     if not test_cohort:
         verify_cohort(dataset, public, gold)
 
-    # Only explicit terminal failures participate in the paper's uniform completion rule.
+    # Draw only for unanswered questions, in sample ID order.
     rng = random.Random(0)
     randomized = 0
     categories = defaultdict(list)
@@ -92,24 +90,11 @@ def evaluate(public, submissions, gold, *, test_cohort=False):
     )
 
 
-def arguments(parser):
-    for key in ("data", "gold", "output"):
-        parser.add_argument("--" + key, type=Path, required=True)
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--run", type=Path, help="completed inference directory")
-    source.add_argument("--submissions", type=Path, help="external ordered submissions JSON array")
-    parser.add_argument(
-        "--test-cohort",
-        action="store_true",
-        help="label a diagnostic subset, never report as benchmark accuracy",
-    )
-
-
 def score(args):
     pin = verify_assets()
-    if args.run is not None:
-        args.submissions = args.run / "submissions.json"
-    hashes = {k: sha(getattr(args, k)) for k in ("data", "submissions", "gold")}
+    submissions = args.run / "submissions.json" if args.run is not None else args.submissions
+    inputs = {"data": args.data, "submissions": submissions, "gold": args.gold}
+    hashes = {key: sha(path) for key, path in inputs.items()}
     public = rows(args.data)
     gold = read(args.gold)
     if args.run is not None:
@@ -137,17 +122,14 @@ def score(args):
             require(len(indices) == 1, "Selected ID not found")
             public, gold = [public[indices[0]]], [gold[indices[0]]]
         require(reg["count"] == len(public), "Supply complete submissions for the public file")
-    result = evaluate(public, read(args.submissions), gold, test_cohort=args.test_cohort)
-    result["inputs_sha256"] = {k: sha(getattr(args, k)) for k in ("data", "submissions", "gold")}
+    result = evaluate(public, read(submissions), gold, test_cohort=args.test_cohort)
+    require(
+        all(sha(path) == hashes[key] for key, path in inputs.items()),
+        "Scoring inputs changed during evaluation",
+    )
+    result["inputs_sha256"] = hashes
     result["configuration_sha256"] = pin
     result["source_sha256"] = source_digest()
-    require(result["inputs_sha256"] == hashes, "Scoring inputs changed during evaluation")
     save(args.output, result)
-    print(
-        json.dumps(
-            {
-                k: result[k]
-                for k in ("scope", "count", "correct", "randomized_count", "accuracy_percent")
-            }
-        )
-    )
+    fields = ("scope", "count", "correct", "randomized_count", "accuracy_percent")
+    print(json.dumps({key: result[key] for key in fields}))
