@@ -25,7 +25,7 @@ from vis2state.protocol import canonical_bytes, strict_json_document
 
 def cli(*args):
     env = dict(os.environ)
-    env.pop("ARK_API_KEY", None)
+    env.pop("API_KEY", None)
     return subprocess.run(
         [sys.executable, "-B", "-m", "vis2state", *args],
         capture_output=True,
@@ -208,7 +208,7 @@ class Transport(unittest.TestCase):
                 return Response(canonical_bytes(reply))
 
             with (
-                patch.dict(os.environ, {"ARK_API_KEY": credential}),
+                patch.dict(os.environ, {"API_KEY": credential}),
                 patch("urllib.request.build_opener") as opener,
                 patch("vis2state.agent.execute_solver") as solver,
             ):
@@ -233,7 +233,7 @@ class Transport(unittest.TestCase):
         response = Response(b"{}")
         response.headers["Content-Length"] = "123"
         with (
-            patch.dict(os.environ, {"ARK_API_KEY": secrets.token_urlsafe(32)}),
+            patch.dict(os.environ, {"API_KEY": secrets.token_urlsafe(32)}),
             patch("urllib.request.build_opener") as opener,
         ):
             opener.return_value.open.return_value = response
@@ -245,7 +245,7 @@ class Transport(unittest.TestCase):
         credential = secrets.token_urlsafe(32)
         row, _, image = sample("VisualPuzzles")
         with (
-            patch.dict(os.environ, {"ARK_API_KEY": credential}),
+            patch.dict(os.environ, {"API_KEY": credential}),
             patch("urllib.request.build_opener") as opener,
         ):
             with self.assertRaisesRegex(ValueError, "Credential detected") as error:
@@ -257,7 +257,10 @@ class Transport(unittest.TestCase):
                 solve(row, image, providers.generate)
             self.assertNotIn(credential, str(error.exception))
             self.assertNotIn(credential, opener.return_value.open.call_args.args[0].data.decode())
-        with patch.dict(os.environ, clear=True), self.assertRaisesRegex(ValueError, "ARK_API_KEY"):
+        with (
+            patch.dict(os.environ, clear=True),
+            self.assertRaisesRegex(ValueError, "^Set API_KEY "),
+        ):
             providers.require_api_key()
 
     def test_incomplete_reply_must_match_model_budget_usage_and_reason(self):

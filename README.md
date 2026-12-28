@@ -49,7 +49,7 @@ vis2state run --data "$INPUT/public.json" --all --dry-run
 
 **Live runs incur API charges and execute model-generated Python.** Use an isolated Linux environment without sensitive files. Restrict network access to the model service. The [executor](vis2state/executor.py) checks Python syntax and permitted operations, strips inherited credentials from the solver environment, and limits resources. These checks alone cannot contain hostile code.
 
-Supply `ARK_API_KEY` to the live process through your environment or secret manager. The CLI accepts no credential flag and reads no credentials file. The configured account must have access to `deepseek-v4-1-flash-260910` on Volcengine Ark. Each request sends the question, image and current reasoning context to the provider.
+Supply `API_KEY` to the live process through your environment or secret manager. The CLI accepts no credential flag and reads no credentials file. The configured account must have access to `deepseek-v4-1-flash-260910` on Volcengine Ark. Each request sends the question, image and current reasoning context to the provider.
 
 ```bash
 vis2state run --data "$INPUT/public.json" --all --live --output "$RUN"

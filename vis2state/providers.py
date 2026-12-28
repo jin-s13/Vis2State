@@ -24,10 +24,10 @@ class MissingAnswer(Exception):
 
 
 def require_api_key():
-    key = os.environ.get("ARK_API_KEY")
+    key = os.environ.get("API_KEY")
     require(
         key and key.isascii() and key.isprintable() and not any(c.isspace() for c in key),
-        "Set ARK_API_KEY in the live worker's environment. Expected a nonempty token.",
+        "Set API_KEY in the live worker's environment. Expected a nonempty token.",
     )
     return key
 
