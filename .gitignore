@@ -1,0 +1,40 @@
+# Python build and test output
+__pycache__/
+*.py[cod]
+.venv*/
+.pytest_cache/
+.ruff_cache/
+.coverage
+*.egg-info/
+build/
+dist/
+.DS_Store
+
+# Local credentials
+.env
+.env.*
+*.env
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials*
+
+# Datasets, derived inputs and local inference output
+data/
+runs/
+outputs/
+results/
+trajectories/
+*.log
+*.json
+*.jsonl
+*.parquet
+*.arrow
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.zip
+*.tar*

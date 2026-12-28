@@ -1,0 +1,61 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "vis2state"
+version = "0.1.0"
+description = "Visual reasoning through executable state abstractions"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["Pillow>=12.3,<13"]
+
+[project.optional-dependencies]
+parquet = ["pyarrow>=17,<25"]
+
+[project.scripts]
+vis2state = "vis2state.__main__:main"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+# Keep credentials, local datasets and run output out of both distribution formats.
+[tool.hatch.build]
+include = [
+    "/vis2state/__init__.py",
+    "/vis2state/__main__.py",
+    "/vis2state/actions.py",
+    "/vis2state/agent.py",
+    "/vis2state/config.py",
+    "/vis2state/data.py",
+    "/vis2state/demo.py",
+    "/vis2state/executor.py",
+    "/vis2state/harness/__init__.py",
+    "/vis2state/harness/prepare.py",
+    "/vis2state/harness/runner.py",
+    "/vis2state/harness/score.py",
+    "/vis2state/harness/worker.py",
+    "/vis2state/image_measurements.py",
+    "/vis2state/mcq.py",
+    "/vis2state/measurement_contracts.py",
+    "/vis2state/observation_tools.py",
+    "/vis2state/protocol.py",
+    "/vis2state/providers.py",
+    "/vis2state/prompts/vis2state.txt",
+    "/tests/support.py",
+    "/tests/test_executor.py",
+    "/tests/test_harness.py",
+    "/tests/test_prepare.py",
+    "/tests/test_scoring.py",
+    "/README.md",
+    "/LICENSE",
+    "/pyproject.toml",
+]
+
+[tool.hatch.build.targets.wheel]
+exclude = ["/tests/", "/README.md", "/LICENSE", "/pyproject.toml"]
