@@ -1,5 +1,7 @@
 # Vis2State
 
+[Paper on arXiv](https://arxiv.org/abs/2611.07397) · [Citation](#citation)
+
 Vis2State solves multiple-choice visual puzzles by turning observations into a JSON state. The model can inspect pixels, revise its state, and write Python that defines `solve(state)`. The solver sees only the supplied state. The model reads the result and submits one displayed option letter.
 
 This repository contains the Vis2State method and its evaluation harness. Obtain the benchmarks separately. The release includes no questions from the benchmarks, images, labels, saved predictions, trajectories, or credentials.
@@ -72,6 +74,22 @@ The [scorer](vis2state/harness/score.py) reports accuracy, counts by category, a
 - [Settings](vis2state/config.py) allow 22 model calls and 1,800 seconds per question, thinking enabled, and 65,536 output tokens per request. A verified length stop consumes a call. The agent discards partial output and can continue within its remaining budget.
 - Following the paper, the scorer samples one displayed choice uniformly for each explicit `no_prediction` terminal, including exhausted budgets and question deadlines. It uses Python `Random(0)` in ascending sample ID order within each dataset. Missing records, duplicates, invalid submissions and unresolved provider errors stop evaluation.
 - This harness runs a fresh evaluation. Hosted model outputs, timing and the set of unanswered questions can change. Historical retry decisions and random draws are not replayed.
+
+## Citation
+
+If you use Vis2State in your research, please cite [our paper](https://arxiv.org/abs/2611.07397).
+
+```bibtex
+@misc{jin2026vis2state,
+  title         = {{Vis2State}: Visual Reasoning through Executable State Abstractions},
+  author        = {Jin, Sheng and Liu, Wentao and Qian, Chen},
+  year          = {2026},
+  eprint        = {2611.07397},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  url           = {https://arxiv.org/abs/2611.07397}
+}
+```
 
 ## License
 

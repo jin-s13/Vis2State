@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use Vis2State in your research, please cite the paper below."
+title: Vis2State
+type: software
+authors:
+  - name: Vis2State contributors
+repository-code: "https://github.com/jin-s13/Vis2State"
+license: MIT
+preferred-citation:
+  type: article
+  title: "Vis2State: Visual Reasoning through Executable State Abstractions"
+  authors:
+    - family-names: Jin
+      given-names: Sheng
+    - family-names: Liu
+      given-names: Wentao
+    - family-names: Qian
+      given-names: Chen
+  journal: arXiv
+  year: 2026
+  doi: "10.48550/arXiv.2611.07397"
+  url: "https://arxiv.org/abs/2611.07397"
