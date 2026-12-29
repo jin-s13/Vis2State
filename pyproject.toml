@@ -54,9 +54,17 @@ include = [
     "/tests/test_scoring.py",
     "/CITATION.cff",
     "/README.md",
+    "/assets/overview.png",
     "/LICENSE",
     "/pyproject.toml",
 ]
 
 [tool.hatch.build.targets.wheel]
-exclude = ["/tests/", "/CITATION.cff", "/README.md", "/LICENSE", "/pyproject.toml"]
+exclude = [
+    "/tests/",
+    "/CITATION.cff",
+    "/README.md",
+    "/assets/overview.png",
+    "/LICENSE",
+    "/pyproject.toml",
+]

@@ -38,3 +38,6 @@ trajectories/
 *.webp
 *.zip
 *.tar*
+
+# Figure 2 from the paper
+!/assets/overview.png

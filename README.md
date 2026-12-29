@@ -1,28 +1,64 @@
-# Vis2State
+<h1 align="center">Vis2State</h1>
 
-[Paper](https://arxiv.org/abs/2611.07397) · [Citation](#citation)
+<p align="center">
+  <strong>Visual Reasoning through Executable State Abstractions</strong><br>
+  Sheng Jin &nbsp;·&nbsp; Wentao Liu &nbsp;·&nbsp; Chen Qian
+</p>
 
-Vis2State solves visual puzzles using a JSON state and a Python function, `solve(state)`. For a maze, the state might be a grid of walls and passages, and the function might search for a path. If the path looks wrong, the model can inspect the image again, correct the grid and rerun the search.
+<p align="center">
+  <a href="https://arxiv.org/abs/2611.07397">arXiv</a> &nbsp;·&nbsp;
+  <a href="https://arxiv.org/pdf/2611.07397">PDF</a> &nbsp;·&nbsp;
+  <a href="#results">Results</a> &nbsp;·&nbsp;
+  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
+  <a href="#evaluation">Evaluation</a> &nbsp;·&nbsp;
+  <a href="#citation">BibTeX</a>
+</p>
 
-The [agent](vis2state/agent.py) chooses when to [inspect pixels](vis2state/measurement_contracts.py), [run code](vis2state/executor.py), submit an option letter or abstain. All four benchmarks use the [same prompt](vis2state/prompts/vis2state.txt).
+Vis2State lets a vision-language model solve visual puzzles without additional training. For each puzzle, the model inspects the image, decides what to record in a JSON state and writes `solve(state)` in Python.
+
+![A vision-language model inspects an image, builds a state and executes a solver. Feedback lets it revise the state or the program before answering.](assets/overview.png)
+
+<p align="center"><em><a href="https://arxiv.org/html/2611.07397v1#S2.F2">Figure 2</a> from the paper. The model can revise the state and the solver independently.</em></p>
+
+In a maze, the **state** might be a grid of walls and passages. The **solver** searches the grid for a path. If the path crosses a wall, the [agent](vis2state/agent.py) can [inspect the disputed cell](vis2state/measurement_contracts.py), correct the grid and [rerun the same search](vis2state/executor.py). All four benchmarks use [one prompt](vis2state/prompts/vis2state.txt), with no predefined state schema or puzzle-specific solver.
+
+## Results
+
+With **DeepSeek V4.1 Flash**, Vis2State improved accuracy over direct chain-of-thought prompting by **8.1–15.5 percentage points** across 5,968 questions.
+
+| Benchmark | Questions | Direct CoT | Vis2State | Gain (pp) |
+| --- | ---: | ---: | ---: | ---: |
+| AlgoPuzzleVQA | 1,800 | 82.3% | **97.8%** | +15.5 |
+| VisualPuzzles | 1,168 | 61.6% | **75.0%** | +13.4 |
+| VisuLogic | 1,000 | 35.5% | **49.1%** | +13.6 |
+| PuzzleVQA | 2,000 | 85.2% | **93.3%** | +8.1 |
+
+The paper reports [paired gains and confidence intervals](https://arxiv.org/html/2611.07397v1#S4.T6) and [accuracy for each method](https://arxiv.org/html/2611.07397v1#S4.T7). This repository implements the Vis2State runs.
 
 ## Quick start
 
-Use Python 3.11 or 3.12 on Linux or macOS. VisualPuzzles and the test suite require the `parquet` extra.
+Try the [offline demo](vis2state/demo.py) on Linux or macOS with Python 3.11 or 3.12. It needs no dataset or API key.
 
 ```bash
+git clone https://github.com/jin-s13/Vis2State.git
+cd Vis2State
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install '.[parquet]'
 vis2state demo
-python -m unittest discover -s tests
 ```
 
-The [offline demo](vis2state/demo.py) reads a pixel from a red square, runs `solve(state)` and prints `Answer: A`. It needs no dataset or API key.
+The demo uses a scripted model to read a pixel from a red square and run `solve(state)`. It should finish with `Answer: A`.
 
-## Benchmarks
+The `parquet` extra supports VisualPuzzles and the test suite. Run the tests with `python -m unittest discover -s tests`.
 
-Download the linked revisions separately. Point `--source` at the directory containing the listed files. Use regular files with the full contents, including any Git LFS objects.
+## Evaluation
+
+The [evaluation harness](vis2state/harness) prepares each benchmark, runs the agent and scores its answers. The repository contains no benchmark data, saved predictions or model trajectories.
+
+### Get the data
+
+Download the linked revision of the benchmark you want to run. Point `--source` at the directory containing the listed files. Use regular files with the full contents, including any Git LFS objects.
 
 | Dataset | Questions | Source directory and required files |
 | --- | ---: | --- |
@@ -31,11 +67,9 @@ Download the linked revisions separately. Point `--source` at the directory cont
 | [VisuLogic](https://huggingface.co/datasets/VisuLogic/VisuLogic/tree/3e483f8cca0bc766ecc5f70299f2b8a34b5035ca) | 1,000 | Dataset root with `data.jsonl` and `images.zip` |
 | [PuzzleVQA](https://github.com/declare-lab/LLM-PuzzleTest/tree/9b3a074cca0cfe3f06ef57acae425992fe98a8fb/PuzzleVQA) | 2,000 | `PuzzleVQA/` with `data/*.json` and images at their paths relative to `data/` |
 
-## Evaluation
+### Prepare and check inputs
 
-### Prepare
-
-This example assumes LLM-PuzzleTest is checked out next to this repository.
+This example assumes LLM-PuzzleTest is checked out next to this repository. Both commands run offline.
 
 ```bash
 DATASET=AlgoPuzzleVQA
@@ -49,7 +83,7 @@ vis2state run --data "$INPUT/public.json" --all --dry-run
 
 [Preparation](vis2state/harness/prepare.py) checks IDs, ordering, options, categories and labels. It writes questions and images separately from `gold.json`. The dry run checks each image and builds the first model request offline.
 
-### Run
+### Run the model
 
 Live evaluation requires Linux. Set `API_KEY` in the environment for a Volcengine Ark account with access to `deepseek-v4-1-flash-260910`. Requests send the question, images and interaction history to the provider and incur charges.
 
@@ -63,7 +97,7 @@ vis2state run --data "$INPUT/public.json" --all --live --output "$RUN"
 - For one question, replace `--all` with `--sample-id ID` from `public.json`.
 - After a transport failure, add `--resume` to verify completed submissions and retry the interrupted question. Retries may incur charges. Resume and score with the same code revision, inputs and settings.
 
-### Score
+### Score the answers
 
 ```bash
 vis2state score --data "$INPUT/public.json" --gold "$INPUT/gold.json" \
@@ -72,13 +106,13 @@ vis2state score --data "$INPUT/public.json" --gold "$INPUT/gold.json" \
 
 The [scorer](vis2state/harness/score.py) reports overall and per-category accuracy and the number of randomly completed answers. Add `--test-cohort` for a single question. To score external predictions, replace `--run "$RUN"` with `--submissions PATH` and supply a JSON array in `public.json` order. Each prediction needs `id`, `status` set to `received` and `content` set to one uppercase option letter.
 
-## Evaluation settings
+### Evaluation settings
 
 - **Ordering.** AlgoPuzzleVQA uses seed `2026082802`. The other benchmarks follow their source order.
 - **Budget.** The [model](vis2state/config.py) runs with thinking enabled, up to 22 calls and 1,800 seconds per question. A response truncated at 65,536 tokens consumes one call. The agent discards the partial output and can try again within budget.
 - **Missing answers.** For each explicit `no_prediction` outcome, including timeouts, the scorer draws a displayed option uniformly. It uses `Random(0)` per dataset in ascending sample ID order. Missing, duplicate or invalid records stop scoring.
 
-Hosted model responses and timeouts can vary between runs. The repository contains no benchmark data or saved predictions.
+Hosted model responses and timeouts can vary between runs.
 
 ## Citation
 
